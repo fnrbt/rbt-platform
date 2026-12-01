@@ -1,14 +1,14 @@
 /// Persistent Zig decoder worker with memfd pool and Unix socketpair.
 /// Communication: 16-byte request + path → 8-byte response (+ optional error).
 /// Decoded BGRA premultiplied pixels are written directly into shared memory slots.
-module Platform.ImageDecode
+module Rbt.Platform.ImageDecode
 
 open System
 open System.Collections.Concurrent
 open System.Runtime.InteropServices
 open System.Threading
 open Microsoft.FSharp.NativeInterop
-open Renderer
+open Rbt.Renderer
 
 #nowarn "9"
 

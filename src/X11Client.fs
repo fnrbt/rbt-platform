@@ -1,10 +1,10 @@
 /// Pure F# X11 client over Unix socket with io_uring I/O
-module Platform.X11Client
+module Rbt.Platform.X11Client
 
 open System
 open System.Runtime.InteropServices
 open Microsoft.FSharp.NativeInterop
-open Composit.EventLoop
+open Rbt.EventLoop.EventLoop
 
 #nowarn "9"
 
@@ -89,6 +89,8 @@ module X11 =
     let [<Literal>] MotionNotify = 6uy
     let [<Literal>] EnterNotify = 7uy
     let [<Literal>] LeaveNotify = 8uy
+    let [<Literal>] FocusIn = 9uy
+    let [<Literal>] FocusOut = 10uy
     let [<Literal>] Expose = 12uy
     let [<Literal>] ConfigureNotify = 22uy
     let [<Literal>] ClientMessage = 33uy

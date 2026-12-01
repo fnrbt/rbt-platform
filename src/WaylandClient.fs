@@ -1,11 +1,11 @@
 /// Pure F# Wayland client over Unix socket with io_uring I/O
-module Platform.WaylandClient
+module Rbt.Platform.WaylandClient
 
 open System
 open System.Runtime.InteropServices
 open Microsoft.FSharp.NativeInterop
-open Composit.EventLoop
-open Client.WlProtocol
+open Rbt.EventLoop.EventLoop
+open Rbt.Platform.WlProtocol
 
 #nowarn "9"
 
@@ -52,6 +52,9 @@ module private Unix =
         val mutable ControlLen: unativeint
         val mutable Flags: int32
 
+    [<DllImport("libc", SetLastError = true)>]
+    extern nativeint sendmsg(int fd, nativeint msg, int flags)
+
     // cmsg constants
     [<Literal>]
     let SOL_SOCKET = 1
@@ -71,18 +74,56 @@ type WlObject = {
     Interface: string
 }
 
+/// One in-flight sendmsg: pinned payload, iovec, msghdr and (optional) SCM_RIGHTS cmsg.
+type SendSlot(data: byte[], len: int, fds: int list) =
+    let dataPin = GCHandle.Alloc(data, GCHandleType.Pinned)
+    let iov = Array.zeroCreate<Unix.Iovec> 1
+    let iovPin = GCHandle.Alloc(iov, GCHandleType.Pinned)
+    let msghdr = Array.zeroCreate<Unix.Msghdr> 1
+    let msgPin = GCHandle.Alloc(msghdr, GCHandleType.Pinned)
+    let cmsg = if fds.IsEmpty then null else Array.zeroCreate<byte> (Unix.CMSG_SPACE(fds.Length * 4))
+    let cmsgPin = if isNull cmsg then Unchecked.defaultof<GCHandle> else GCHandle.Alloc(cmsg, GCHandleType.Pinned)
+    do
+        iov.[0].Base <- dataPin.AddrOfPinnedObject()
+        iov.[0].Len <- unativeint len
+        msghdr.[0].Name <- 0n
+        msghdr.[0].NameLen <- 0u
+        msghdr.[0].Iov <- iovPin.AddrOfPinnedObject()
+        msghdr.[0].IovLen <- 1un
+        msghdr.[0].Flags <- 0
+        if isNull cmsg then
+            msghdr.[0].Control <- 0n
+            msghdr.[0].ControlLen <- 0un
+        else
+            let fdBytes = fds.Length * 4
+            // cmsghdr: len (8 bytes), level (4 bytes), type (4 bytes), then fd data
+            BitConverter.GetBytes(int64 (Unix.CMSG_DATA_OFFSET + fdBytes)).CopyTo(cmsg, 0)
+            BitConverter.GetBytes(Unix.SOL_SOCKET).CopyTo(cmsg, 8)
+            BitConverter.GetBytes(Unix.SCM_RIGHTS).CopyTo(cmsg, 12)
+            fds |> List.iteri (fun i f -> BitConverter.GetBytes(f).CopyTo(cmsg, Unix.CMSG_DATA_OFFSET + i * 4))
+            msghdr.[0].Control <- cmsgPin.AddrOfPinnedObject()
+            msghdr.[0].ControlLen <- unativeint cmsg.Length
+    member _.MsghdrAddr = msgPin.AddrOfPinnedObject()
+    member _.Remaining = iov.[0].Len
+    member _.Advance(written: nativeint) =
+        iov.[0].Base <- iov.[0].Base + written
+        iov.[0].Len <- iov.[0].Len - unativeint written
+        msghdr.[0].Control <- 0n
+        msghdr.[0].ControlLen <- 0un
+    member _.Release() =
+        dataPin.Free(); iovPin.Free(); msgPin.Free()
+        if not (isNull cmsg) then cmsgPin.Free()
+
 type WaylandClient(loop: IoUringEventLoop) =
     let mutable fd = -1
     let mutable nextId = 2u  // 1 is reserved for wl_display
     let mutable connected = false
 
     // Receive buffer (pinned for io_uring)
-    let recvBuf = Array.zeroCreate<byte> 16384
+    let recvBuf = Array.zeroCreate<byte> 65536
+    let mutable recvFilled = 0
     let recvPin = GCHandle.Alloc(recvBuf, GCHandleType.Pinned)
 
-    // Send buffer (pinned for io_uring)
-    let sendBuf = Array.zeroCreate<byte> 16384
-    let sendPin = GCHandle.Alloc(sendBuf, GCHandleType.Pinned)
 
     // iovec + msghdr for recvmsg (pinned)
     let recvIov = Array.zeroCreate<Unix.Iovec> 1
@@ -94,15 +135,6 @@ type WaylandClient(loop: IoUringEventLoop) =
     let cmsgBuf = Array.zeroCreate<byte> 256
     let cmsgPin = GCHandle.Alloc(cmsgBuf, GCHandleType.Pinned)
 
-    // iovec + msghdr for sendmsg (pinned)
-    let sendIov = Array.zeroCreate<Unix.Iovec> 1
-    let sendIovPin = GCHandle.Alloc(sendIov, GCHandleType.Pinned)
-    let sendMsghdr = Array.zeroCreate<Unix.Msghdr> 1
-    let sendMsgPin = GCHandle.Alloc(sendMsghdr, GCHandleType.Pinned)
-
-    // Ancillary data buffer for fd passing (sendmsg)
-    let sendCmsgBuf = Array.zeroCreate<byte> 256
-    let sendCmsgPin = GCHandle.Alloc(sendCmsgBuf, GCHandleType.Pinned)
 
     // Known objects and their interfaces
     let objects = System.Collections.Generic.Dictionary<uint32, string>()
@@ -147,9 +179,10 @@ type WaylandClient(loop: IoUringEventLoop) =
 
         let ret = Unix.connect(fd, &addr, 110)
         if ret < 0 then
+            let errno = Marshal.GetLastWin32Error()
             Unix.close(fd) |> ignore
             fd <- -1
-            failwithf "Failed to connect to %s: errno %d" socketPath (Marshal.GetLastWin32Error())
+            failwithf "Failed to connect to %s: errno %d" socketPath errno
 
         objects.[1u] <- "wl_display"
         connected <- true
@@ -162,8 +195,8 @@ type WaylandClient(loop: IoUringEventLoop) =
     /// Submit a recvmsg operation to io_uring
     member this.SubmitRecv() =
         // Set up iovec
-        recvIov.[0].Base <- recvPin.AddrOfPinnedObject()
-        recvIov.[0].Len <- unativeint recvBuf.Length
+        recvIov.[0].Base <- recvPin.AddrOfPinnedObject() + nativeint recvFilled
+        recvIov.[0].Len <- unativeint (recvBuf.Length - recvFilled)
 
         // Set up msghdr
         recvMsghdr.[0].Name <- 0n
@@ -177,7 +210,7 @@ type WaylandClient(loop: IoUringEventLoop) =
         loop.SubmitOp(
             (fun sqe ->
                 let mutable s = NativePtr.read sqe
-                s.Opcode <- IoUringOp.RecvMsg
+                s.Opcode <- 10uy // IORING_OP_RECVMSG
                 s.Fd <- fd
                 s.Addr <- uint64 (recvMsgPin.AddrOfPinnedObject())
                 s.Len <- 1u  // MSG_WAITALL not needed
@@ -187,10 +220,9 @@ type WaylandClient(loop: IoUringEventLoop) =
                     this.ProcessRecv(res)
                     // Re-submit for next message
                     this.SubmitRecv() |> ignore
-                elif res = 0 then
-                    () // Connection closed
-                else
-                    eprintfn "recvmsg error: %d" res)
+                elif res = -4 then this.SubmitRecv()
+                elif res = 0 then failwith "Wayland display disconnected"
+                else failwithf "Wayland recvmsg failed: errno %d" -res)
         ) |> ignore
 
     /// Process received data
@@ -199,16 +231,18 @@ type WaylandClient(loop: IoUringEventLoop) =
         let fds = this.ExtractFds()
         for f in fds do pendingFds.Enqueue(f)
 
-        // Parse wire messages
+        recvFilled <- recvFilled + bytesReceived
         let mutable offset = 0
-        while offset + 8 <= bytesReceived do
+        let mutable complete = true
+        while complete && offset + 8 <= recvFilled do
             let objectId = BitConverter.ToUInt32(recvBuf, offset)
             let sizeAndOpcode = BitConverter.ToUInt32(recvBuf, offset + 4)
             let size = int (sizeAndOpcode >>> 16)
             let opcode = int (sizeAndOpcode &&& 0xFFFFu)
 
-            if size < 8 || offset + size > bytesReceived then
-                offset <- bytesReceived  // Incomplete message, bail
+            if size < 8 || size % 4 <> 0 then failwithf "Invalid Wayland message length %d" size
+            if offset + size > recvFilled then
+                complete <- false
             else
                 let payloadOffset = offset + 8
                 let payloadLen = size - 8
@@ -219,18 +253,23 @@ type WaylandClient(loop: IoUringEventLoop) =
                     | true, i -> i
                     | _ -> "unknown"
 
-                // Collect any pending fds for this message
+                // File descriptors are ordered independently of the byte stream.
                 let msgFds =
-                    // Simple heuristic: give all pending fds to the current message
-                    let fds = [ while pendingFds.Count > 0 do yield pendingFds.Dequeue() ]
-                    fds
+                    match iface, opcode with
+                    | "wl_keyboard", 0 | "wl_data_source", 1 -> [pendingFds.Dequeue()]
+                    | _ -> []
 
                 match eventHandler with
                 | Some handler ->
                     handler objectId iface opcode (recvBuf, payloadOffset, payloadLen) msgFds
-                | None -> ()
+                | None -> for descriptor in msgFds do Unix.close(descriptor) |> ignore
 
                 offset <- offset + size
+                if iface = "wl_callback" && opcode = 0 then objects.Remove(objectId) |> ignore
+
+        recvFilled <- recvFilled - offset
+        if offset > 0 && recvFilled > 0 then
+            Buffer.BlockCopy(recvBuf, offset, recvBuf, 0, recvFilled)
 
     /// Extract file descriptors from cmsg ancillary data
     member private _.ExtractFds() : int list =
@@ -258,54 +297,20 @@ type WaylandClient(loop: IoUringEventLoop) =
     member this.Send(buf: byte[], len: int) =
         this.SendWithFds(buf, len, [])
 
-    /// Send a message with optional fd passing via io_uring SENDMSG
+    /// Send in wire order, retaining ancillary descriptors only on the first write.
     member _.SendWithFds(buf: byte[], len: int, fds: int list) =
-        // Copy data to pinned send buffer
-        Array.Copy(buf, 0, sendBuf, 0, len)
+        let slot = SendSlot(buf, len, fds)
+        try
+            while slot.Remaining > 0un do
+                let written = Unix.sendmsg(fd, slot.MsghdrAddr, 0x4000)
+                if written > 0n then slot.Advance(written)
+                elif written = 0n then failwith "Wayland sendmsg made no progress"
+                else
+                    let errno = Marshal.GetLastWin32Error()
+                    if errno <> 4 then failwithf "Wayland sendmsg failed: errno %d" errno
+        finally slot.Release()
 
-        sendIov.[0].Base <- sendPin.AddrOfPinnedObject()
-        sendIov.[0].Len <- unativeint len
-
-        sendMsghdr.[0].Name <- 0n
-        sendMsghdr.[0].NameLen <- 0u
-        sendMsghdr.[0].Iov <- sendIovPin.AddrOfPinnedObject()
-        sendMsghdr.[0].IovLen <- 1un
-
-        if fds.IsEmpty then
-            sendMsghdr.[0].Control <- 0n
-            sendMsghdr.[0].ControlLen <- 0un
-        else
-            // Build cmsg for SCM_RIGHTS
-            let fdBytes = fds.Length * 4
-            let cmsgLen = Unix.CMSG_DATA_OFFSET + fdBytes
-            let cmsgSpace = Unix.CMSG_SPACE(fdBytes)
-            Array.Clear(sendCmsgBuf, 0, cmsgSpace)
-            // cmsghdr: len (8 bytes), level (4 bytes), type (4 bytes)
-            BitConverter.GetBytes(int64 cmsgLen).CopyTo(sendCmsgBuf, 0)
-            BitConverter.GetBytes(Unix.SOL_SOCKET).CopyTo(sendCmsgBuf, 8)
-            BitConverter.GetBytes(Unix.SCM_RIGHTS).CopyTo(sendCmsgBuf, 12)
-            // fd data
-            for i in 0 .. fds.Length - 1 do
-                BitConverter.GetBytes(fds.[i]).CopyTo(sendCmsgBuf, Unix.CMSG_DATA_OFFSET + i * 4)
-            sendMsghdr.[0].Control <- sendCmsgPin.AddrOfPinnedObject()
-            sendMsghdr.[0].ControlLen <- unativeint cmsgSpace
-
-        sendMsghdr.[0].Flags <- 0
-
-        loop.SubmitOp(
-            (fun sqe ->
-                let mutable s = NativePtr.read sqe
-                s.Opcode <- IoUringOp.SendMsg
-                s.Fd <- fd
-                s.Addr <- uint64 (sendMsgPin.AddrOfPinnedObject())
-                s.Len <- 0u
-                NativePtr.write sqe s),
-            (fun res ->
-                if res < 0 then
-                    eprintfn "sendmsg error: %d" res)
-        ) |> ignore
-
-    /// Send a request encoded into a byte array (copies to internal send buffer)
+    /// Encode a request into a fresh buffer and send it (optionally with fds)
     member this.SendRequest(encodeFn: byte[] -> int, ?fds: int list) =
         let buf = Array.zeroCreate<byte> 4096
         let len = encodeFn buf
@@ -324,13 +329,10 @@ type WaylandClient(loop: IoUringEventLoop) =
             fd <- -1
         connected <- false
         if recvPin.IsAllocated then recvPin.Free()
-        if sendPin.IsAllocated then sendPin.Free()
         if recvIovPin.IsAllocated then recvIovPin.Free()
         if recvMsgPin.IsAllocated then recvMsgPin.Free()
         if cmsgPin.IsAllocated then cmsgPin.Free()
-        if sendIovPin.IsAllocated then sendIovPin.Free()
-        if sendMsgPin.IsAllocated then sendMsgPin.Free()
-        if sendCmsgPin.IsAllocated then sendCmsgPin.Free()
+        while pendingFds.Count > 0 do Unix.close(pendingFds.Dequeue()) |> ignore
 
     interface IDisposable with
         member this.Dispose() = this.Dispose()

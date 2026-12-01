@@ -2,24 +2,25 @@
   <PropertyGroup>
     <OutputType>Library</OutputType>
     <TargetFramework>net10.0</TargetFramework>
+    <FSharpCoreImplicitPackageVersion>10.1.403</FSharpCoreImplicitPackageVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Linked from event_loop -->
-    <Compile Include="../../event_loop/WlCore.fs" Link="WlCore.fs" />
-    <Compile Include="../../event_loop/EventLoop.fs" Link="EventLoop.fs" />
     <!-- Generated client protocol -->
     <Compile Include="src/Protocol.Client.Generated.fs" />
+    <Compile Include="src/Xkb.fs" />
     <!-- Platform abstraction -->
     <Compile Include="src/Window.fs" />
     <Compile Include="src/WaylandClient.fs" />
     <Compile Include="src/ShmBuffer.fs" />
+    <Compile Include="src/GbmDmabuf.fs" />
     <Compile Include="src/WaylandWindow.fs" />
     <Compile Include="src/X11Client.fs" />
     <Compile Include="src/X11Window.fs" />
     <Compile Include="src/ImageDecode.fs" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../../renderer/Renderer.fsproj" />
+    <PackageReference Include="Rbt.EventLoop" Version="0.2.0" />
+    <PackageReference Include="Rbt.Renderer" Version="0.1.17" />
   </ItemGroup>
 </Project>

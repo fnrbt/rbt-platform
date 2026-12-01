@@ -1,12 +1,12 @@
 /// X11 window implementing IWindow via pure wire protocol over io_uring
-module Platform.X11Window
+module Rbt.Platform.X11Window
 
 open System
 open System.Runtime.InteropServices
 open Microsoft.FSharp.NativeInterop
-open Composit.EventLoop
-open Platform.X11Client
-open Renderer
+open Rbt.EventLoop.EventLoop
+open Rbt.Platform.X11Client
+open Rbt.Renderer
 
 #nowarn "9"
 
@@ -234,6 +234,51 @@ module X11Req =
         X11.writeU32 buf (off+8) eventMask
         Array.Copy(event, 0, buf, off+12, 32)
         44
+    let openFont (buf: byte[]) (off: int) (fid: uint32) (name: string) : int =
+        let nameBytes = System.Text.Encoding.UTF8.GetBytes(name)
+        let nameLen = nameBytes.Length
+        let padded = X11.pad4 nameLen
+        let totalLen = 12 + padded
+        buf.[off] <- 45uy  // OpenFont opcode
+        buf.[off+1] <- 0uy
+        X11.writeU16 buf (off+2) (uint16 (totalLen / 4))
+        X11.writeU32 buf (off+4) fid
+        X11.writeU16 buf (off+8) (uint16 nameLen)
+        X11.writeU16 buf (off+10) 0us
+        Array.Copy(nameBytes, 0, buf, off+12, nameLen)
+        for i in nameLen .. padded - 1 do buf.[off+12+i] <- 0uy
+        totalLen
+
+    let createGlyphCursor (buf: byte[]) (off: int) (cid: uint32) (sourceFont: uint32)
+                          (maskFont: uint32) (sourceChar: uint16) (maskChar: uint16) : int =
+        buf.[off] <- 94uy  // CreateGlyphCursor opcode
+        buf.[off+1] <- 0uy
+        X11.writeU16 buf (off+2) 8us  // 32 bytes = 8 words
+        X11.writeU32 buf (off+4) cid
+        X11.writeU32 buf (off+8) sourceFont
+        X11.writeU32 buf (off+12) maskFont
+        X11.writeU16 buf (off+16) sourceChar
+        X11.writeU16 buf (off+18) maskChar
+        // foreground RGB (black)
+        X11.writeU16 buf (off+20) 0us
+        X11.writeU16 buf (off+22) 0us
+        X11.writeU16 buf (off+24) 0us
+        // background RGB (white)
+        X11.writeU16 buf (off+26) 0xFFFFus
+        X11.writeU16 buf (off+28) 0xFFFFus
+        X11.writeU16 buf (off+30) 0xFFFFus
+        32
+
+    let changeWindowAttributes (buf: byte[]) (off: int) (window: uint32) (valueMask: uint32) (values: uint32[]) : int =
+        let totalLen = 12 + values.Length * 4
+        buf.[off] <- 2uy  // ChangeWindowAttributes opcode
+        buf.[off+1] <- 0uy
+        X11.writeU16 buf (off+2) (uint16 (totalLen / 4))
+        X11.writeU32 buf (off+4) window
+        X11.writeU32 buf (off+8) valueMask
+        for i in 0 .. values.Length - 1 do
+            X11.writeU32 buf (off+12 + i * 4) values.[i]
+        totalLen
 
 // ============================================================================
 // SHM buffer for X11
@@ -282,6 +327,11 @@ type X11Window(title: string, initialWidth: int, initialHeight: int) =
     let mutable shmBufIdx = 0
     let mutable shmWidth = 0
     let mutable shmHeight = 0
+
+    // Cursor state
+    let mutable cursorFontId = 0u
+    let cursorCache = System.Collections.Generic.Dictionary<string, uint32>()
+    let mutable currentCursor = ""
 
     let emitInput ev =
         match onInput with Some f -> f ev | None -> ()
@@ -382,6 +432,10 @@ type X11Window(title: string, initialWidth: int, initialHeight: int) =
             motionPending <- false
             emitInput MouseLeave
 
+        | t when t = X11.FocusIn || t = X11.FocusOut ->
+            emitInput (FocusChange(t = X11.FocusIn))
+            this.ScheduleRedraw()
+
         | t when t = X11.Expose ->
             this.ScheduleRedraw()
 
@@ -456,6 +510,37 @@ type X11Window(title: string, initialWidth: int, initialHeight: int) =
                 eprintfn "[render] EXCEPTION: %s" (ex.ToString())
         | None -> ()
 
+    /// Map freedesktop cursor name to X11 cursor-font glyph index
+    static member private CursorGlyph(name: string) : uint16 =
+        match name with
+        | "text"    -> 152us  // XC_xterm
+        | "pointer" -> 60us   // XC_hand2
+        | "grab"    -> 52us   // XC_fleur
+        | _         -> 68us   // XC_left_ptr (default)
+
+    member private this.EnsureCursorFont() =
+        if cursorFontId = 0u then
+            cursorFontId <- client.GenerateId()
+            let len = X11Req.openFont client.SendBuf client.SendPos cursorFontId "cursor"
+            client.Send(len)
+
+    member private this.SetCursorShape(name: string) =
+        if name = currentCursor || windowId = 0u then () else
+        currentCursor <- name
+        this.EnsureCursorFont()
+        let cursorId =
+            match cursorCache.TryGetValue(name) with
+            | true, id -> id
+            | _ ->
+                let id = client.GenerateId()
+                let glyph = X11Window.CursorGlyph(name)
+                let len = X11Req.createGlyphCursor client.SendBuf client.SendPos id cursorFontId cursorFontId glyph (glyph + 1us)
+                client.Send(len)
+                cursorCache.[name] <- id
+                id
+        // CW_CURSOR = 0x4000 (bit 14)
+        let len = X11Req.changeWindowAttributes client.SendBuf client.SendPos windowId 0x4000u [| cursorId |]
+        client.Send(len)
     interface IWindow with
         member this.Run(inputHandler, renderHandler) =
             onInput <- Some inputHandler
@@ -470,7 +555,7 @@ type X11Window(title: string, initialWidth: int, initialHeight: int) =
             windowId <- client.GenerateId()
             let eventMask =
                 1u ||| 2u ||| 4u ||| 8u ||| 16u ||| 32u ||| 64u
-                ||| 32768u ||| 131072u
+                ||| 32768u ||| 131072u ||| 2097152u
 
             let len = X11Req.createWindow client.SendBuf client.SendPos windowId client.Setup.RootWindow
                         0s 0s (uint16 width) (uint16 height)
@@ -522,7 +607,7 @@ type X11Window(title: string, initialWidth: int, initialHeight: int) =
             client.SubmitRecv()
 
             // Register eventfd for wake-up (RequestRedraw writes to this)
-            loop.AddFd(wakeFd, Composit.EventLoop.PollFlags.In, fun (_fd, _flags, _mem) ->
+            loop.AddFd(wakeFd, PollFlags.In, fun (_fd, _flags, _mem) ->
                 WindowNative.drain wakeFd
                 if motionPending && lastMouseX >= 0s then
                     this.QueryPointerAsync()
@@ -560,6 +645,15 @@ type X11Window(title: string, initialWidth: int, initialHeight: int) =
         member _.Close() =
             running <- false
             loop.Terminate()
+
+        member this.SetCursor(name) =
+            this.SetCursorShape(name)
+
+        member _.HasServerDecorations = true
+        member _.InteractiveMove() = ()
+        member _.SetMinimized() = ()
+        member _.ToggleMaximize() = ()
+        member _.SetTitle(_) = ()
 
     static member Create(title, width, height) : IWindow =
         X11Window(title, width, height) :> IWindow

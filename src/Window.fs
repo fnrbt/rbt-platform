@@ -1,7 +1,7 @@
-namespace Platform
+namespace Rbt.Platform
 
 open System.Runtime.InteropServices
-open Renderer
+open Rbt.Renderer
 
 /// Native helpers shared across window backends
 module internal WindowNative =
@@ -44,6 +44,11 @@ type InputEvent =
     | KeyDown of keycode: int * keysym: uint32
     | KeyUp of keycode: int * keysym: uint32
     | MouseLeave
+    /// Keyboard focus entered (true) or left (false) the window.
+    | FocusChange of focused: bool
+    /// Authoritative modifier state from wl_keyboard.modifiers (via xkb). Replaces per-key
+    /// press/release tracking, so a release missed during focus loss can't latch a modifier.
+    | ModifiersChanged of shift: bool * ctrl: bool * alt: bool
     | Resize of width: int * height: int
     | Close
 
@@ -60,3 +65,15 @@ type IWindow =
     abstract ClearTimeout: id: int -> unit
     /// Close the window
     abstract Close: unit -> unit
+    /// Set the mouse cursor shape by freedesktop name (e.g. "default", "text", "pointer", "grab")
+    abstract SetCursor: name: string -> unit
+    /// Whether the compositor provides server-side window decorations (title bar, buttons).
+    abstract HasServerDecorations: bool
+    /// Initiate an interactive (compositor-driven) window move.
+    abstract InteractiveMove: unit -> unit
+    /// Minimize the window.
+    abstract SetMinimized: unit -> unit
+    /// Toggle between maximized and restored state.
+    abstract ToggleMaximize: unit -> unit
+    /// Update the window title at runtime.
+    abstract SetTitle: string -> unit

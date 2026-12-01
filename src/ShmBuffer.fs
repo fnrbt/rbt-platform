@@ -1,10 +1,10 @@
 /// Shared memory buffer management for Wayland SHM
-module Platform.ShmBuffer
+module Rbt.Platform.ShmBuffer
 
 open System
 open System.Runtime.InteropServices
 open Microsoft.FSharp.NativeInterop
-open Renderer
+open Rbt.Renderer
 
 #nowarn "9"
 
@@ -110,7 +110,7 @@ type ShmPool(width: int, height: int) =
         elif slot.Ptr = poolPtr + nativeint bufSize then 1
         else failwith "Unknown buffer slot"
 
-    /// Copy a Renderer.Framebuffer into a SHM buffer slot
+    /// Copy a Rbt.Renderer.Framebuffer into a SHM buffer slot
     /// Renderer uses RGBA Color[] premultiplied; Wayland SHM expects BGRA8888 premultiplied
     member _.CopyFramebuffer(slot: ShmBufferSlot, fb: Framebuffer) =
         // Framebuffer is packed BGRA uint32 matching Wayland ARGB8888 byte order.

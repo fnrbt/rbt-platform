@@ -1,7 +1,7 @@
 /// Auto-generated Wayland Client Protocol Encoders/Decoders
 /// Generated from wayland.xml and xdg-shell.xml
 /// DO NOT EDIT - regenerate with: dotnet fsi tools/GenerateProtocol.fsx
-module Client.WlProtocol
+module Rbt.Platform.WlProtocol
 
 open System
 
@@ -39,6 +39,10 @@ module private Wire =
     let writeInt (span: Span<byte>) off v = BinaryPrimitives.WriteInt32LittleEndian(span.Slice(off), v); off + 4
     let writeUint (span: Span<byte>) off v = BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(off), v); off + 4
     let writeString (span: Span<byte>) off (s: string) =
+        // allow-null strings encode as a 0-length array (no content); a
+        // non-null empty string encodes as length 1 (just the NUL).
+        if isNull s then writeUint span off 0u
+        else
         let bytes = Text.Encoding.UTF8.GetBytes(s + "\x00")
         let o = writeUint span off (uint32 bytes.Length)
         bytes.CopyTo(span.Slice(o))
@@ -424,6 +428,145 @@ type XdgToplevelWmCapabilities =
 type XdgPopupError =
     | InvalidGrab = 0u
 
+type ZwlrForeignToplevelHandleV1State =
+    | Maximized = 0u
+    | Minimized = 1u
+    | Activated = 2u
+    | Fullscreen = 3u
+
+type ZwlrForeignToplevelHandleV1Error =
+    | InvalidRectangle = 0u
+
+type ZwpTextInputV3ChangeCause =
+    | InputMethod = 0u
+    | Other = 1u
+
+[<Flags>]
+type ZwpTextInputV3ContentHint =
+    | None = 0u
+    | Completion = 1u
+    | Spellcheck = 2u
+    | AutoCapitalization = 4u
+    | Lowercase = 8u
+    | Uppercase = 16u
+    | Titlecase = 32u
+    | HiddenText = 64u
+    | SensitiveData = 128u
+    | Latin = 256u
+    | Multiline = 512u
+
+type ZwpTextInputV3ContentPurpose =
+    | Normal = 0u
+    | Alpha = 1u
+    | Digits = 2u
+    | Number = 3u
+    | Phone = 4u
+    | Url = 5u
+    | Email = 6u
+    | Name = 7u
+    | Password = 8u
+    | Pin = 9u
+    | Date = 10u
+    | Time = 11u
+    | Datetime = 12u
+    | Terminal = 13u
+
+type ZwpInputMethodV2Error =
+    | Role = 0u
+
+type ZwpVirtualKeyboardV1Error =
+    | NoKeymap = 0u
+
+type ZwpVirtualKeyboardManagerV1Error =
+    | Unauthorized = 0u
+
+type ZwlrOutputHeadV1AdaptiveSyncState =
+    | Disabled = 0u
+    | Enabled = 1u
+
+type ZwlrOutputConfigurationV1Error =
+    | AlreadyConfiguredHead = 1u
+    | UnconfiguredHead = 2u
+    | AlreadyUsed = 3u
+
+type ZwlrOutputConfigurationHeadV1Error =
+    | AlreadySet = 1u
+    | InvalidMode = 2u
+    | InvalidCustomMode = 3u
+    | InvalidTransform = 4u
+    | InvalidScale = 5u
+    | InvalidAdaptiveSyncState = 6u
+
+type ZwlrDataControlDeviceV1Error =
+    | UsedSource = 1u
+
+type ZwlrDataControlSourceV1Error =
+    | InvalidOffer = 1u
+
+type ExtSessionLockV1Error =
+    | InvalidDestroy = 0u
+    | InvalidUnlock = 1u
+    | Role = 2u
+    | DuplicateOutput = 3u
+    | AlreadyConstructed = 4u
+
+type ExtSessionLockSurfaceV1Error =
+    | CommitBeforeFirstAck = 0u
+    | NullBuffer = 1u
+    | DimensionsMismatch = 2u
+    | InvalidSerial = 3u
+
+type WpCursorShapeDeviceV1Shape =
+    | Default = 1u
+    | ContextMenu = 2u
+    | Help = 3u
+    | Pointer = 4u
+    | Progress = 5u
+    | Wait = 6u
+    | Cell = 7u
+    | Crosshair = 8u
+    | Text = 9u
+    | VerticalText = 10u
+    | Alias = 11u
+    | Copy = 12u
+    | Move = 13u
+    | NoDrop = 14u
+    | NotAllowed = 15u
+    | Grab = 16u
+    | Grabbing = 17u
+    | EResize = 18u
+    | NResize = 19u
+    | NeResize = 20u
+    | NwResize = 21u
+    | SResize = 22u
+    | SeResize = 23u
+    | SwResize = 24u
+    | WResize = 25u
+    | EwResize = 26u
+    | NsResize = 27u
+    | NeswResize = 28u
+    | NwseResize = 29u
+    | ColResize = 30u
+    | RowResize = 31u
+    | AllScroll = 32u
+    | ZoomIn = 33u
+    | ZoomOut = 34u
+    | DndAsk = 35u
+    | AllResize = 36u
+
+type WpCursorShapeDeviceV1Error =
+    | InvalidShape = 1u
+
+type ZxdgToplevelDecorationV1Error =
+    | UnconfiguredBuffer = 0u
+    | AlreadyConstructed = 1u
+    | Orphaned = 2u
+    | InvalidMode = 3u
+
+type ZxdgToplevelDecorationV1Mode =
+    | ClientSide = 1u
+    | ServerSide = 2u
+
 // ============================================================================
 // Event Types (Server -> Client)
 // ============================================================================
@@ -535,6 +678,116 @@ type XdgPopupEvent =
     | Configure of x: int * y: int * width: int * height: int
     | PopupDone
     | Repositioned of token: uint32
+
+type ZwpPrimarySelectionDeviceV1Event =
+    | DataOffer of offer: uint32
+    | Selection of id: uint32 option
+
+type ZwpPrimarySelectionOfferV1Event =
+    | Offer of mimeType: string
+
+type ZwpPrimarySelectionSourceV1Event =
+    | Send of mimeType: string * fd: int
+    | Cancelled
+
+type ZwlrForeignToplevelManagerV1Event =
+    | Toplevel of toplevel: uint32
+    | Finished
+
+type ZwlrForeignToplevelHandleV1Event =
+    | Title of title: string
+    | AppId of appId: string
+    | OutputEnter of output: uint32
+    | OutputLeave of output: uint32
+    | State of state: byte[]
+    | Done
+    | Closed
+    | Parent of parent: uint32 option
+
+type ZwpTextInputV3Event =
+    | Enter of surface: uint32
+    | Leave of surface: uint32
+    | PreeditString of text: string option * cursorBegin: int * cursorEnd: int
+    | CommitString of text: string option
+    | DeleteSurroundingText of beforeLength: uint32 * afterLength: uint32
+    | Done of serial: uint32
+
+type ZwpInputMethodV2Event =
+    | Activate
+    | Deactivate
+    | SurroundingText of text: string * cursor: uint32 * anchor: uint32
+    | TextChangeCause of cause: uint32
+    | ContentType of hint: uint32 * purpose: uint32
+    | Done
+    | Unavailable
+
+type ZwpInputPopupSurfaceV2Event =
+    | TextInputRectangle of x: int * y: int * width: int * height: int
+
+type ZwpInputMethodKeyboardGrabV2Event =
+    | Keymap of format: uint32 * fd: int * size: uint32
+    | Key of serial: uint32 * time: uint32 * key: uint32 * state: uint32
+    | Modifiers of serial: uint32 * modsDepressed: uint32 * modsLatched: uint32 * modsLocked: uint32 * group: uint32
+    | RepeatInfo of rate: int * delay: int
+
+type ZwlrOutputManagerV1Event =
+    | Head of head: uint32
+    | Done of serial: uint32
+    | Finished
+
+type ZwlrOutputHeadV1Event =
+    | Name of name: string
+    | Description of description: string
+    | PhysicalSize of width: int * height: int
+    | Mode of mode: uint32
+    | Enabled of enabled: int
+    | CurrentMode of mode: uint32
+    | Position of x: int * y: int
+    | Transform of transform: int
+    | Scale of scale: int
+    | Finished
+    | Make of make: string
+    | Model of model: string
+    | SerialNumber of serialNumber: string
+    | AdaptiveSync of state: uint32
+
+type ZwlrOutputModeV1Event =
+    | Size of width: int * height: int
+    | Refresh of refresh: int
+    | Preferred
+    | Finished
+
+type ZwlrOutputConfigurationV1Event =
+    | Succeeded
+    | Failed
+    | Cancelled
+
+type ZwlrDataControlDeviceV1Event =
+    | DataOffer of id: uint32
+    | Selection of id: uint32 option
+    | Finished
+    | PrimarySelection of id: uint32 option
+
+type ZwlrDataControlSourceV1Event =
+    | Send of mimeType: string * fd: int
+    | Cancelled
+
+type ZwlrDataControlOfferV1Event =
+    | Offer of mimeType: string
+
+type ExtIdleNotificationV1Event =
+    | Idled
+    | Resumed
+
+type ExtSessionLockV1Event =
+    | Locked
+    | Finished
+
+type ExtSessionLockSurfaceV1Event =
+    | Configure of serial: uint32 * width: uint32 * height: uint32
+
+type ZxdgToplevelDecorationV1Event =
+    | Configure of mode: uint32
 
 // ============================================================================
 // Request Encoders (Client -> Server)
@@ -1183,6 +1436,520 @@ let encodeXdgPopupReposition (buf: Span<byte>) xdgPopupId positioner token =
     off <- writeUint buf off token
     16
 
+let encodeZwpPrimarySelectionDeviceManagerV1CreateSource (buf: Span<byte>) zwpPrimarySelectionDeviceManagerV1Id id =
+    writeHeader buf { ObjectId = zwpPrimarySelectionDeviceManagerV1Id; Size = 12us; Opcode = 0us }
+    let mutable off = 8
+    off <- writeUint buf off id
+    12
+
+let encodeZwpPrimarySelectionDeviceManagerV1GetDevice (buf: Span<byte>) zwpPrimarySelectionDeviceManagerV1Id id seat =
+    writeHeader buf { ObjectId = zwpPrimarySelectionDeviceManagerV1Id; Size = 16us; Opcode = 1us }
+    let mutable off = 8
+    off <- writeUint buf off id
+    off <- writeUint buf off seat
+    16
+
+let encodeZwpPrimarySelectionDeviceManagerV1Destroy (buf: Span<byte>) zwpPrimarySelectionDeviceManagerV1Id =
+    writeHeader buf { ObjectId = zwpPrimarySelectionDeviceManagerV1Id; Size = 8us; Opcode = 2us }
+    8
+
+let encodeZwpPrimarySelectionDeviceV1SetSelection (buf: Span<byte>) zwpPrimarySelectionDeviceV1Id source serial =
+    writeHeader buf { ObjectId = zwpPrimarySelectionDeviceV1Id; Size = 16us; Opcode = 0us }
+    let mutable off = 8
+    off <- writeUint buf off source
+    off <- writeUint buf off serial
+    16
+
+let encodeZwpPrimarySelectionDeviceV1Destroy (buf: Span<byte>) zwpPrimarySelectionDeviceV1Id =
+    writeHeader buf { ObjectId = zwpPrimarySelectionDeviceV1Id; Size = 8us; Opcode = 1us }
+    8
+
+let encodeZwpPrimarySelectionOfferV1Receive (buf: Span<byte>) zwpPrimarySelectionOfferV1Id mimeType fd =
+    writeHeader buf { ObjectId = zwpPrimarySelectionOfferV1Id; Size = 0us; Opcode = 0us }
+    let mutable off = 8
+    off <- writeString buf off mimeType
+    writeHeader buf { ObjectId = zwpPrimarySelectionOfferV1Id; Size = uint16 off; Opcode = 0us }
+    off
+
+let encodeZwpPrimarySelectionOfferV1Destroy (buf: Span<byte>) zwpPrimarySelectionOfferV1Id =
+    writeHeader buf { ObjectId = zwpPrimarySelectionOfferV1Id; Size = 8us; Opcode = 1us }
+    8
+
+let encodeZwpPrimarySelectionSourceV1Offer (buf: Span<byte>) zwpPrimarySelectionSourceV1Id mimeType =
+    writeHeader buf { ObjectId = zwpPrimarySelectionSourceV1Id; Size = 0us; Opcode = 0us }
+    let mutable off = 8
+    off <- writeString buf off mimeType
+    writeHeader buf { ObjectId = zwpPrimarySelectionSourceV1Id; Size = uint16 off; Opcode = 0us }
+    off
+
+let encodeZwpPrimarySelectionSourceV1Destroy (buf: Span<byte>) zwpPrimarySelectionSourceV1Id =
+    writeHeader buf { ObjectId = zwpPrimarySelectionSourceV1Id; Size = 8us; Opcode = 1us }
+    8
+
+let encodeZwlrForeignToplevelManagerV1Stop (buf: Span<byte>) zwlrForeignToplevelManagerV1Id =
+    writeHeader buf { ObjectId = zwlrForeignToplevelManagerV1Id; Size = 8us; Opcode = 0us }
+    8
+
+let encodeZwlrForeignToplevelHandleV1SetMaximized (buf: Span<byte>) zwlrForeignToplevelHandleV1Id =
+    writeHeader buf { ObjectId = zwlrForeignToplevelHandleV1Id; Size = 8us; Opcode = 0us }
+    8
+
+let encodeZwlrForeignToplevelHandleV1UnsetMaximized (buf: Span<byte>) zwlrForeignToplevelHandleV1Id =
+    writeHeader buf { ObjectId = zwlrForeignToplevelHandleV1Id; Size = 8us; Opcode = 1us }
+    8
+
+let encodeZwlrForeignToplevelHandleV1SetMinimized (buf: Span<byte>) zwlrForeignToplevelHandleV1Id =
+    writeHeader buf { ObjectId = zwlrForeignToplevelHandleV1Id; Size = 8us; Opcode = 2us }
+    8
+
+let encodeZwlrForeignToplevelHandleV1UnsetMinimized (buf: Span<byte>) zwlrForeignToplevelHandleV1Id =
+    writeHeader buf { ObjectId = zwlrForeignToplevelHandleV1Id; Size = 8us; Opcode = 3us }
+    8
+
+let encodeZwlrForeignToplevelHandleV1Activate (buf: Span<byte>) zwlrForeignToplevelHandleV1Id seat =
+    writeHeader buf { ObjectId = zwlrForeignToplevelHandleV1Id; Size = 12us; Opcode = 4us }
+    let mutable off = 8
+    off <- writeUint buf off seat
+    12
+
+let encodeZwlrForeignToplevelHandleV1Close (buf: Span<byte>) zwlrForeignToplevelHandleV1Id =
+    writeHeader buf { ObjectId = zwlrForeignToplevelHandleV1Id; Size = 8us; Opcode = 5us }
+    8
+
+let encodeZwlrForeignToplevelHandleV1SetRectangle (buf: Span<byte>) zwlrForeignToplevelHandleV1Id surface x y width height =
+    writeHeader buf { ObjectId = zwlrForeignToplevelHandleV1Id; Size = 28us; Opcode = 6us }
+    let mutable off = 8
+    off <- writeUint buf off surface
+    off <- writeInt buf off x
+    off <- writeInt buf off y
+    off <- writeInt buf off width
+    off <- writeInt buf off height
+    28
+
+let encodeZwlrForeignToplevelHandleV1Destroy (buf: Span<byte>) zwlrForeignToplevelHandleV1Id =
+    writeHeader buf { ObjectId = zwlrForeignToplevelHandleV1Id; Size = 8us; Opcode = 7us }
+    8
+
+let encodeZwlrForeignToplevelHandleV1SetFullscreen (buf: Span<byte>) zwlrForeignToplevelHandleV1Id output =
+    writeHeader buf { ObjectId = zwlrForeignToplevelHandleV1Id; Size = 12us; Opcode = 8us }
+    let mutable off = 8
+    off <- writeUint buf off output
+    12
+
+let encodeZwlrForeignToplevelHandleV1UnsetFullscreen (buf: Span<byte>) zwlrForeignToplevelHandleV1Id =
+    writeHeader buf { ObjectId = zwlrForeignToplevelHandleV1Id; Size = 8us; Opcode = 9us }
+    8
+
+let encodeZwpTextInputV3Destroy (buf: Span<byte>) zwpTextInputV3Id =
+    writeHeader buf { ObjectId = zwpTextInputV3Id; Size = 8us; Opcode = 0us }
+    8
+
+let encodeZwpTextInputV3Enable (buf: Span<byte>) zwpTextInputV3Id =
+    writeHeader buf { ObjectId = zwpTextInputV3Id; Size = 8us; Opcode = 1us }
+    8
+
+let encodeZwpTextInputV3Disable (buf: Span<byte>) zwpTextInputV3Id =
+    writeHeader buf { ObjectId = zwpTextInputV3Id; Size = 8us; Opcode = 2us }
+    8
+
+let encodeZwpTextInputV3SetSurroundingText (buf: Span<byte>) zwpTextInputV3Id text cursor anchor =
+    writeHeader buf { ObjectId = zwpTextInputV3Id; Size = 0us; Opcode = 3us }
+    let mutable off = 8
+    off <- writeString buf off text
+    off <- writeInt buf off cursor
+    off <- writeInt buf off anchor
+    writeHeader buf { ObjectId = zwpTextInputV3Id; Size = uint16 off; Opcode = 3us }
+    off
+
+let encodeZwpTextInputV3SetTextChangeCause (buf: Span<byte>) zwpTextInputV3Id cause =
+    writeHeader buf { ObjectId = zwpTextInputV3Id; Size = 12us; Opcode = 4us }
+    let mutable off = 8
+    off <- writeUint buf off cause
+    12
+
+let encodeZwpTextInputV3SetContentType (buf: Span<byte>) zwpTextInputV3Id hint purpose =
+    writeHeader buf { ObjectId = zwpTextInputV3Id; Size = 16us; Opcode = 5us }
+    let mutable off = 8
+    off <- writeUint buf off hint
+    off <- writeUint buf off purpose
+    16
+
+let encodeZwpTextInputV3SetCursorRectangle (buf: Span<byte>) zwpTextInputV3Id x y width height =
+    writeHeader buf { ObjectId = zwpTextInputV3Id; Size = 24us; Opcode = 6us }
+    let mutable off = 8
+    off <- writeInt buf off x
+    off <- writeInt buf off y
+    off <- writeInt buf off width
+    off <- writeInt buf off height
+    24
+
+let encodeZwpTextInputV3Commit (buf: Span<byte>) zwpTextInputV3Id =
+    writeHeader buf { ObjectId = zwpTextInputV3Id; Size = 8us; Opcode = 7us }
+    8
+
+let encodeZwpTextInputManagerV3Destroy (buf: Span<byte>) zwpTextInputManagerV3Id =
+    writeHeader buf { ObjectId = zwpTextInputManagerV3Id; Size = 8us; Opcode = 0us }
+    8
+
+let encodeZwpTextInputManagerV3GetTextInput (buf: Span<byte>) zwpTextInputManagerV3Id id seat =
+    writeHeader buf { ObjectId = zwpTextInputManagerV3Id; Size = 16us; Opcode = 1us }
+    let mutable off = 8
+    off <- writeUint buf off id
+    off <- writeUint buf off seat
+    16
+
+let encodeZwpInputMethodV2CommitString (buf: Span<byte>) zwpInputMethodV2Id text =
+    writeHeader buf { ObjectId = zwpInputMethodV2Id; Size = 0us; Opcode = 0us }
+    let mutable off = 8
+    off <- writeString buf off text
+    writeHeader buf { ObjectId = zwpInputMethodV2Id; Size = uint16 off; Opcode = 0us }
+    off
+
+let encodeZwpInputMethodV2SetPreeditString (buf: Span<byte>) zwpInputMethodV2Id text cursorBegin cursorEnd =
+    writeHeader buf { ObjectId = zwpInputMethodV2Id; Size = 0us; Opcode = 1us }
+    let mutable off = 8
+    off <- writeString buf off text
+    off <- writeInt buf off cursorBegin
+    off <- writeInt buf off cursorEnd
+    writeHeader buf { ObjectId = zwpInputMethodV2Id; Size = uint16 off; Opcode = 1us }
+    off
+
+let encodeZwpInputMethodV2DeleteSurroundingText (buf: Span<byte>) zwpInputMethodV2Id beforeLength afterLength =
+    writeHeader buf { ObjectId = zwpInputMethodV2Id; Size = 16us; Opcode = 2us }
+    let mutable off = 8
+    off <- writeUint buf off beforeLength
+    off <- writeUint buf off afterLength
+    16
+
+let encodeZwpInputMethodV2Commit (buf: Span<byte>) zwpInputMethodV2Id serial =
+    writeHeader buf { ObjectId = zwpInputMethodV2Id; Size = 12us; Opcode = 3us }
+    let mutable off = 8
+    off <- writeUint buf off serial
+    12
+
+let encodeZwpInputMethodV2GetInputPopupSurface (buf: Span<byte>) zwpInputMethodV2Id id surface =
+    writeHeader buf { ObjectId = zwpInputMethodV2Id; Size = 16us; Opcode = 4us }
+    let mutable off = 8
+    off <- writeUint buf off id
+    off <- writeUint buf off surface
+    16
+
+let encodeZwpInputMethodV2GrabKeyboard (buf: Span<byte>) zwpInputMethodV2Id keyboard =
+    writeHeader buf { ObjectId = zwpInputMethodV2Id; Size = 12us; Opcode = 5us }
+    let mutable off = 8
+    off <- writeUint buf off keyboard
+    12
+
+let encodeZwpInputMethodV2Destroy (buf: Span<byte>) zwpInputMethodV2Id =
+    writeHeader buf { ObjectId = zwpInputMethodV2Id; Size = 8us; Opcode = 6us }
+    8
+
+let encodeZwpInputPopupSurfaceV2Destroy (buf: Span<byte>) zwpInputPopupSurfaceV2Id =
+    writeHeader buf { ObjectId = zwpInputPopupSurfaceV2Id; Size = 8us; Opcode = 0us }
+    8
+
+let encodeZwpInputMethodKeyboardGrabV2Release (buf: Span<byte>) zwpInputMethodKeyboardGrabV2Id =
+    writeHeader buf { ObjectId = zwpInputMethodKeyboardGrabV2Id; Size = 8us; Opcode = 0us }
+    8
+
+let encodeZwpInputMethodManagerV2GetInputMethod (buf: Span<byte>) zwpInputMethodManagerV2Id seat inputMethod =
+    writeHeader buf { ObjectId = zwpInputMethodManagerV2Id; Size = 16us; Opcode = 0us }
+    let mutable off = 8
+    off <- writeUint buf off seat
+    off <- writeUint buf off inputMethod
+    16
+
+let encodeZwpInputMethodManagerV2Destroy (buf: Span<byte>) zwpInputMethodManagerV2Id =
+    writeHeader buf { ObjectId = zwpInputMethodManagerV2Id; Size = 8us; Opcode = 1us }
+    8
+
+let encodeZwpVirtualKeyboardV1Keymap (buf: Span<byte>) zwpVirtualKeyboardV1Id format fd size =
+    writeHeader buf { ObjectId = zwpVirtualKeyboardV1Id; Size = 16us; Opcode = 0us }
+    let mutable off = 8
+    off <- writeUint buf off format
+    off <- writeUint buf off size
+    16
+
+let encodeZwpVirtualKeyboardV1Key (buf: Span<byte>) zwpVirtualKeyboardV1Id time key state =
+    writeHeader buf { ObjectId = zwpVirtualKeyboardV1Id; Size = 20us; Opcode = 1us }
+    let mutable off = 8
+    off <- writeUint buf off time
+    off <- writeUint buf off key
+    off <- writeUint buf off state
+    20
+
+let encodeZwpVirtualKeyboardV1Modifiers (buf: Span<byte>) zwpVirtualKeyboardV1Id modsDepressed modsLatched modsLocked group =
+    writeHeader buf { ObjectId = zwpVirtualKeyboardV1Id; Size = 24us; Opcode = 2us }
+    let mutable off = 8
+    off <- writeUint buf off modsDepressed
+    off <- writeUint buf off modsLatched
+    off <- writeUint buf off modsLocked
+    off <- writeUint buf off group
+    24
+
+let encodeZwpVirtualKeyboardV1Destroy (buf: Span<byte>) zwpVirtualKeyboardV1Id =
+    writeHeader buf { ObjectId = zwpVirtualKeyboardV1Id; Size = 8us; Opcode = 3us }
+    8
+
+let encodeZwpVirtualKeyboardManagerV1CreateVirtualKeyboard (buf: Span<byte>) zwpVirtualKeyboardManagerV1Id seat id =
+    writeHeader buf { ObjectId = zwpVirtualKeyboardManagerV1Id; Size = 16us; Opcode = 0us }
+    let mutable off = 8
+    off <- writeUint buf off seat
+    off <- writeUint buf off id
+    16
+
+let encodeZwlrOutputManagerV1CreateConfiguration (buf: Span<byte>) zwlrOutputManagerV1Id id serial =
+    writeHeader buf { ObjectId = zwlrOutputManagerV1Id; Size = 16us; Opcode = 0us }
+    let mutable off = 8
+    off <- writeUint buf off id
+    off <- writeUint buf off serial
+    16
+
+let encodeZwlrOutputManagerV1Stop (buf: Span<byte>) zwlrOutputManagerV1Id =
+    writeHeader buf { ObjectId = zwlrOutputManagerV1Id; Size = 8us; Opcode = 1us }
+    8
+
+let encodeZwlrOutputHeadV1Release (buf: Span<byte>) zwlrOutputHeadV1Id =
+    writeHeader buf { ObjectId = zwlrOutputHeadV1Id; Size = 8us; Opcode = 0us }
+    8
+
+let encodeZwlrOutputModeV1Release (buf: Span<byte>) zwlrOutputModeV1Id =
+    writeHeader buf { ObjectId = zwlrOutputModeV1Id; Size = 8us; Opcode = 0us }
+    8
+
+let encodeZwlrOutputConfigurationV1EnableHead (buf: Span<byte>) zwlrOutputConfigurationV1Id id head =
+    writeHeader buf { ObjectId = zwlrOutputConfigurationV1Id; Size = 16us; Opcode = 0us }
+    let mutable off = 8
+    off <- writeUint buf off id
+    off <- writeUint buf off head
+    16
+
+let encodeZwlrOutputConfigurationV1DisableHead (buf: Span<byte>) zwlrOutputConfigurationV1Id head =
+    writeHeader buf { ObjectId = zwlrOutputConfigurationV1Id; Size = 12us; Opcode = 1us }
+    let mutable off = 8
+    off <- writeUint buf off head
+    12
+
+let encodeZwlrOutputConfigurationV1Apply (buf: Span<byte>) zwlrOutputConfigurationV1Id =
+    writeHeader buf { ObjectId = zwlrOutputConfigurationV1Id; Size = 8us; Opcode = 2us }
+    8
+
+let encodeZwlrOutputConfigurationV1Test (buf: Span<byte>) zwlrOutputConfigurationV1Id =
+    writeHeader buf { ObjectId = zwlrOutputConfigurationV1Id; Size = 8us; Opcode = 3us }
+    8
+
+let encodeZwlrOutputConfigurationV1Destroy (buf: Span<byte>) zwlrOutputConfigurationV1Id =
+    writeHeader buf { ObjectId = zwlrOutputConfigurationV1Id; Size = 8us; Opcode = 4us }
+    8
+
+let encodeZwlrOutputConfigurationHeadV1SetMode (buf: Span<byte>) zwlrOutputConfigurationHeadV1Id mode =
+    writeHeader buf { ObjectId = zwlrOutputConfigurationHeadV1Id; Size = 12us; Opcode = 0us }
+    let mutable off = 8
+    off <- writeUint buf off mode
+    12
+
+let encodeZwlrOutputConfigurationHeadV1SetCustomMode (buf: Span<byte>) zwlrOutputConfigurationHeadV1Id width height refresh =
+    writeHeader buf { ObjectId = zwlrOutputConfigurationHeadV1Id; Size = 20us; Opcode = 1us }
+    let mutable off = 8
+    off <- writeInt buf off width
+    off <- writeInt buf off height
+    off <- writeInt buf off refresh
+    20
+
+let encodeZwlrOutputConfigurationHeadV1SetPosition (buf: Span<byte>) zwlrOutputConfigurationHeadV1Id x y =
+    writeHeader buf { ObjectId = zwlrOutputConfigurationHeadV1Id; Size = 16us; Opcode = 2us }
+    let mutable off = 8
+    off <- writeInt buf off x
+    off <- writeInt buf off y
+    16
+
+let encodeZwlrOutputConfigurationHeadV1SetTransform (buf: Span<byte>) zwlrOutputConfigurationHeadV1Id transform =
+    writeHeader buf { ObjectId = zwlrOutputConfigurationHeadV1Id; Size = 12us; Opcode = 3us }
+    let mutable off = 8
+    off <- writeInt buf off transform
+    12
+
+let encodeZwlrOutputConfigurationHeadV1SetScale (buf: Span<byte>) zwlrOutputConfigurationHeadV1Id scale =
+    writeHeader buf { ObjectId = zwlrOutputConfigurationHeadV1Id; Size = 12us; Opcode = 4us }
+    let mutable off = 8
+    off <- writeInt buf off scale
+    12
+
+let encodeZwlrOutputConfigurationHeadV1SetAdaptiveSync (buf: Span<byte>) zwlrOutputConfigurationHeadV1Id state =
+    writeHeader buf { ObjectId = zwlrOutputConfigurationHeadV1Id; Size = 12us; Opcode = 5us }
+    let mutable off = 8
+    off <- writeUint buf off state
+    12
+
+let encodeZwlrDataControlManagerV1CreateDataSource (buf: Span<byte>) zwlrDataControlManagerV1Id id =
+    writeHeader buf { ObjectId = zwlrDataControlManagerV1Id; Size = 12us; Opcode = 0us }
+    let mutable off = 8
+    off <- writeUint buf off id
+    12
+
+let encodeZwlrDataControlManagerV1GetDataDevice (buf: Span<byte>) zwlrDataControlManagerV1Id id seat =
+    writeHeader buf { ObjectId = zwlrDataControlManagerV1Id; Size = 16us; Opcode = 1us }
+    let mutable off = 8
+    off <- writeUint buf off id
+    off <- writeUint buf off seat
+    16
+
+let encodeZwlrDataControlManagerV1Destroy (buf: Span<byte>) zwlrDataControlManagerV1Id =
+    writeHeader buf { ObjectId = zwlrDataControlManagerV1Id; Size = 8us; Opcode = 2us }
+    8
+
+let encodeZwlrDataControlDeviceV1SetSelection (buf: Span<byte>) zwlrDataControlDeviceV1Id source =
+    writeHeader buf { ObjectId = zwlrDataControlDeviceV1Id; Size = 12us; Opcode = 0us }
+    let mutable off = 8
+    off <- writeUint buf off source
+    12
+
+let encodeZwlrDataControlDeviceV1Destroy (buf: Span<byte>) zwlrDataControlDeviceV1Id =
+    writeHeader buf { ObjectId = zwlrDataControlDeviceV1Id; Size = 8us; Opcode = 1us }
+    8
+
+let encodeZwlrDataControlDeviceV1SetPrimarySelection (buf: Span<byte>) zwlrDataControlDeviceV1Id source =
+    writeHeader buf { ObjectId = zwlrDataControlDeviceV1Id; Size = 12us; Opcode = 2us }
+    let mutable off = 8
+    off <- writeUint buf off source
+    12
+
+let encodeZwlrDataControlSourceV1Offer (buf: Span<byte>) zwlrDataControlSourceV1Id mimeType =
+    writeHeader buf { ObjectId = zwlrDataControlSourceV1Id; Size = 0us; Opcode = 0us }
+    let mutable off = 8
+    off <- writeString buf off mimeType
+    writeHeader buf { ObjectId = zwlrDataControlSourceV1Id; Size = uint16 off; Opcode = 0us }
+    off
+
+let encodeZwlrDataControlSourceV1Destroy (buf: Span<byte>) zwlrDataControlSourceV1Id =
+    writeHeader buf { ObjectId = zwlrDataControlSourceV1Id; Size = 8us; Opcode = 1us }
+    8
+
+let encodeZwlrDataControlOfferV1Receive (buf: Span<byte>) zwlrDataControlOfferV1Id mimeType fd =
+    writeHeader buf { ObjectId = zwlrDataControlOfferV1Id; Size = 0us; Opcode = 0us }
+    let mutable off = 8
+    off <- writeString buf off mimeType
+    writeHeader buf { ObjectId = zwlrDataControlOfferV1Id; Size = uint16 off; Opcode = 0us }
+    off
+
+let encodeZwlrDataControlOfferV1Destroy (buf: Span<byte>) zwlrDataControlOfferV1Id =
+    writeHeader buf { ObjectId = zwlrDataControlOfferV1Id; Size = 8us; Opcode = 1us }
+    8
+
+let encodeExtIdleNotifierV1Destroy (buf: Span<byte>) extIdleNotifierV1Id =
+    writeHeader buf { ObjectId = extIdleNotifierV1Id; Size = 8us; Opcode = 0us }
+    8
+
+let encodeExtIdleNotifierV1GetIdleNotification (buf: Span<byte>) extIdleNotifierV1Id id timeout seat =
+    writeHeader buf { ObjectId = extIdleNotifierV1Id; Size = 20us; Opcode = 1us }
+    let mutable off = 8
+    off <- writeUint buf off id
+    off <- writeUint buf off timeout
+    off <- writeUint buf off seat
+    20
+
+let encodeExtIdleNotifierV1GetInputIdleNotification (buf: Span<byte>) extIdleNotifierV1Id id timeout seat =
+    writeHeader buf { ObjectId = extIdleNotifierV1Id; Size = 20us; Opcode = 2us }
+    let mutable off = 8
+    off <- writeUint buf off id
+    off <- writeUint buf off timeout
+    off <- writeUint buf off seat
+    20
+
+let encodeExtIdleNotificationV1Destroy (buf: Span<byte>) extIdleNotificationV1Id =
+    writeHeader buf { ObjectId = extIdleNotificationV1Id; Size = 8us; Opcode = 0us }
+    8
+
+let encodeExtSessionLockManagerV1Destroy (buf: Span<byte>) extSessionLockManagerV1Id =
+    writeHeader buf { ObjectId = extSessionLockManagerV1Id; Size = 8us; Opcode = 0us }
+    8
+
+let encodeExtSessionLockManagerV1Lock (buf: Span<byte>) extSessionLockManagerV1Id id =
+    writeHeader buf { ObjectId = extSessionLockManagerV1Id; Size = 12us; Opcode = 1us }
+    let mutable off = 8
+    off <- writeUint buf off id
+    12
+
+let encodeExtSessionLockV1Destroy (buf: Span<byte>) extSessionLockV1Id =
+    writeHeader buf { ObjectId = extSessionLockV1Id; Size = 8us; Opcode = 0us }
+    8
+
+let encodeExtSessionLockV1GetLockSurface (buf: Span<byte>) extSessionLockV1Id id surface output =
+    writeHeader buf { ObjectId = extSessionLockV1Id; Size = 20us; Opcode = 1us }
+    let mutable off = 8
+    off <- writeUint buf off id
+    off <- writeUint buf off surface
+    off <- writeUint buf off output
+    20
+
+let encodeExtSessionLockV1UnlockAndDestroy (buf: Span<byte>) extSessionLockV1Id =
+    writeHeader buf { ObjectId = extSessionLockV1Id; Size = 8us; Opcode = 2us }
+    8
+
+let encodeExtSessionLockSurfaceV1Destroy (buf: Span<byte>) extSessionLockSurfaceV1Id =
+    writeHeader buf { ObjectId = extSessionLockSurfaceV1Id; Size = 8us; Opcode = 0us }
+    8
+
+let encodeExtSessionLockSurfaceV1AckConfigure (buf: Span<byte>) extSessionLockSurfaceV1Id serial =
+    writeHeader buf { ObjectId = extSessionLockSurfaceV1Id; Size = 12us; Opcode = 1us }
+    let mutable off = 8
+    off <- writeUint buf off serial
+    12
+
+let encodeWpCursorShapeManagerV1Destroy (buf: Span<byte>) wpCursorShapeManagerV1Id =
+    writeHeader buf { ObjectId = wpCursorShapeManagerV1Id; Size = 8us; Opcode = 0us }
+    8
+
+let encodeWpCursorShapeManagerV1GetPointer (buf: Span<byte>) wpCursorShapeManagerV1Id cursorShapeDevice pointer =
+    writeHeader buf { ObjectId = wpCursorShapeManagerV1Id; Size = 16us; Opcode = 1us }
+    let mutable off = 8
+    off <- writeUint buf off cursorShapeDevice
+    off <- writeUint buf off pointer
+    16
+
+let encodeWpCursorShapeManagerV1GetTabletToolV2 (buf: Span<byte>) wpCursorShapeManagerV1Id cursorShapeDevice tabletTool =
+    writeHeader buf { ObjectId = wpCursorShapeManagerV1Id; Size = 16us; Opcode = 2us }
+    let mutable off = 8
+    off <- writeUint buf off cursorShapeDevice
+    off <- writeUint buf off tabletTool
+    16
+
+let encodeWpCursorShapeDeviceV1Destroy (buf: Span<byte>) wpCursorShapeDeviceV1Id =
+    writeHeader buf { ObjectId = wpCursorShapeDeviceV1Id; Size = 8us; Opcode = 0us }
+    8
+
+let encodeWpCursorShapeDeviceV1SetShape (buf: Span<byte>) wpCursorShapeDeviceV1Id serial shape =
+    writeHeader buf { ObjectId = wpCursorShapeDeviceV1Id; Size = 16us; Opcode = 1us }
+    let mutable off = 8
+    off <- writeUint buf off serial
+    off <- writeUint buf off shape
+    16
+
+let encodeZxdgDecorationManagerV1Destroy (buf: Span<byte>) zxdgDecorationManagerV1Id =
+    writeHeader buf { ObjectId = zxdgDecorationManagerV1Id; Size = 8us; Opcode = 0us }
+    8
+
+let encodeZxdgDecorationManagerV1GetToplevelDecoration (buf: Span<byte>) zxdgDecorationManagerV1Id id toplevel =
+    writeHeader buf { ObjectId = zxdgDecorationManagerV1Id; Size = 16us; Opcode = 1us }
+    let mutable off = 8
+    off <- writeUint buf off id
+    off <- writeUint buf off toplevel
+    16
+
+let encodeZxdgToplevelDecorationV1Destroy (buf: Span<byte>) zxdgToplevelDecorationV1Id =
+    writeHeader buf { ObjectId = zxdgToplevelDecorationV1Id; Size = 8us; Opcode = 0us }
+    8
+
+let encodeZxdgToplevelDecorationV1SetMode (buf: Span<byte>) zxdgToplevelDecorationV1Id mode =
+    writeHeader buf { ObjectId = zxdgToplevelDecorationV1Id; Size = 12us; Opcode = 1us }
+    let mutable off = 8
+    off <- writeUint buf off mode
+    12
+
+let encodeZxdgToplevelDecorationV1UnsetMode (buf: Span<byte>) zxdgToplevelDecorationV1Id =
+    writeHeader buf { ObjectId = zxdgToplevelDecorationV1Id; Size = 8us; Opcode = 2us }
+    8
+
 // ============================================================================
 // Event Decoders (Server -> Client)
 // ============================================================================
@@ -1517,135 +2284,277 @@ let decodeXdgPopupEvent (payload: ReadOnlySpan<byte>) opcode : XdgPopupEvent opt
         Some (XdgPopupEvent.Repositioned(token))
     | _ -> None
 
-// ============================================================================
-// zwp_text_input_v3 (text-input-unstable-v3)
-// ============================================================================
+let decodeZwpPrimarySelectionDeviceV1Event (payload: ReadOnlySpan<byte>) opcode : ZwpPrimarySelectionDeviceV1Event option =
+    match opcode with
+    | 0 -> // data_offer
+        let offer, off = readNewId payload 0
+        Some (ZwpPrimarySelectionDeviceV1Event.DataOffer(offer))
+    | 1 -> // selection
+        let id, off = readNullableObject payload 0
+        Some (ZwpPrimarySelectionDeviceV1Event.Selection(id))
+    | _ -> None
 
-type ZwpTextInputV3ChangeCause =
-    | InputMethod = 0u
-    | Other = 1u
+let decodeZwpPrimarySelectionOfferV1Event (payload: ReadOnlySpan<byte>) opcode : ZwpPrimarySelectionOfferV1Event option =
+    match opcode with
+    | 0 -> // offer
+        let mimeType, off = readString payload 0
+        Some (ZwpPrimarySelectionOfferV1Event.Offer(mimeType))
+    | _ -> None
 
-type ZwpTextInputV3ContentHint =
-    | None = 0u
-    | Completion = 1u
-    | Spellcheck = 2u
-    | AutoCapitalization = 4u
-    | Lowercase = 8u
-    | Uppercase = 16u
-    | Titlecase = 32u
-    | HiddenText = 64u
-    | SensitiveData = 128u
-    | Latin = 256u
-    | Multiline = 512u
+let decodeZwpPrimarySelectionSourceV1Event (payload: ReadOnlySpan<byte>) opcode : ZwpPrimarySelectionSourceV1Event option =
+    match opcode with
+    | 0 -> // send
+        let mimeType, off = readString payload 0
+        let fd = -1 // fd from ancillary data
+        Some (ZwpPrimarySelectionSourceV1Event.Send(mimeType, fd))
+    | 1 -> Some ZwpPrimarySelectionSourceV1Event.Cancelled
+    | _ -> None
 
-type ZwpTextInputV3ContentPurpose =
-    | Normal = 0u
-    | Alpha = 1u
-    | Digits = 2u
-    | Number = 3u
-    | Phone = 4u
-    | Url = 5u
-    | Email = 6u
-    | Name = 7u
-    | Password = 8u
-    | Pin = 9u
-    | Date = 10u
-    | Time = 11u
-    | Datetime = 12u
-    | Terminal = 13u
+let decodeZwlrForeignToplevelManagerV1Event (payload: ReadOnlySpan<byte>) opcode : ZwlrForeignToplevelManagerV1Event option =
+    match opcode with
+    | 0 -> // toplevel
+        let toplevel, off = readNewId payload 0
+        Some (ZwlrForeignToplevelManagerV1Event.Toplevel(toplevel))
+    | 1 -> Some ZwlrForeignToplevelManagerV1Event.Finished
+    | _ -> None
 
-type ZwpTextInputV3Event =
-    | Enter of surface: uint32
-    | Leave of surface: uint32
-    | PreeditString of text: string option * cursorBegin: int * cursorEnd: int
-    | CommitString of text: string option
-    | DeleteSurroundingText of beforeLength: uint32 * afterLength: uint32
-    | Done of serial: uint32
-
-// --- Request encoders ---
-
-let encodeZwpTextInputManagerV3GetTextInput (buf: Span<byte>) managerId newId seatId =
-    writeHeader buf { ObjectId = managerId; Size = 16us; Opcode = 0us }
-    let mutable off = 8
-    off <- writeUint buf off newId
-    off <- writeUint buf off seatId
-    16
-
-let encodeZwpTextInputV3Enable (buf: Span<byte>) textInputId =
-    writeHeader buf { ObjectId = textInputId; Size = 8us; Opcode = 0us }
-    8
-
-let encodeZwpTextInputV3Disable (buf: Span<byte>) textInputId =
-    writeHeader buf { ObjectId = textInputId; Size = 8us; Opcode = 1us }
-    8
-
-let encodeZwpTextInputV3SetSurroundingText (buf: Span<byte>) textInputId (text: string) cursor anchor =
-    writeHeader buf { ObjectId = textInputId; Size = 0us; Opcode = 2us }
-    let mutable off = 8
-    off <- writeString buf off text
-    off <- writeInt buf off cursor
-    off <- writeInt buf off anchor
-    writeHeader buf { ObjectId = textInputId; Size = uint16 off; Opcode = 2us }
-    off
-
-let encodeZwpTextInputV3SetTextChangeCause (buf: Span<byte>) textInputId cause =
-    writeHeader buf { ObjectId = textInputId; Size = 12us; Opcode = 3us }
-    let mutable off = 8
-    off <- writeUint buf off cause
-    12
-
-let encodeZwpTextInputV3SetContentType (buf: Span<byte>) textInputId hint purpose =
-    writeHeader buf { ObjectId = textInputId; Size = 16us; Opcode = 4us }
-    let mutable off = 8
-    off <- writeUint buf off hint
-    off <- writeUint buf off purpose
-    16
-
-let encodeZwpTextInputV3SetCursorRectangle (buf: Span<byte>) textInputId x y w h =
-    writeHeader buf { ObjectId = textInputId; Size = 24us; Opcode = 5us }
-    let mutable off = 8
-    off <- writeInt buf off x
-    off <- writeInt buf off y
-    off <- writeInt buf off w
-    off <- writeInt buf off h
-    24
-
-let encodeZwpTextInputV3Commit (buf: Span<byte>) textInputId =
-    writeHeader buf { ObjectId = textInputId; Size = 8us; Opcode = 6us }
-    8
-
-let encodeZwpTextInputManagerV3Destroy (buf: Span<byte>) managerId =
-    writeHeader buf { ObjectId = managerId; Size = 8us; Opcode = 1us }
-    8
-
-let encodeZwpTextInputV3Destroy (buf: Span<byte>) textInputId =
-    writeHeader buf { ObjectId = textInputId; Size = 8us; Opcode = 7us }
-    8
-
-// --- Event decoder ---
+let decodeZwlrForeignToplevelHandleV1Event (payload: ReadOnlySpan<byte>) opcode : ZwlrForeignToplevelHandleV1Event option =
+    match opcode with
+    | 0 -> // title
+        let title, off = readString payload 0
+        Some (ZwlrForeignToplevelHandleV1Event.Title(title))
+    | 1 -> // app_id
+        let appId, off = readString payload 0
+        Some (ZwlrForeignToplevelHandleV1Event.AppId(appId))
+    | 2 -> // output_enter
+        let output, off = readObject payload 0
+        Some (ZwlrForeignToplevelHandleV1Event.OutputEnter(output))
+    | 3 -> // output_leave
+        let output, off = readObject payload 0
+        Some (ZwlrForeignToplevelHandleV1Event.OutputLeave(output))
+    | 4 -> // state
+        let state, off = readArray payload 0
+        Some (ZwlrForeignToplevelHandleV1Event.State(state))
+    | 5 -> Some ZwlrForeignToplevelHandleV1Event.Done
+    | 6 -> Some ZwlrForeignToplevelHandleV1Event.Closed
+    | 7 -> // parent
+        let parent, off = readNullableObject payload 0
+        Some (ZwlrForeignToplevelHandleV1Event.Parent(parent))
+    | _ -> None
 
 let decodeZwpTextInputV3Event (payload: ReadOnlySpan<byte>) opcode : ZwpTextInputV3Event option =
     match opcode with
     | 0 -> // enter
-        let surface, _off = readObject payload 0
+        let surface, off = readObject payload 0
         Some (ZwpTextInputV3Event.Enter(surface))
     | 1 -> // leave
-        let surface, _off = readObject payload 0
+        let surface, off = readObject payload 0
         Some (ZwpTextInputV3Event.Leave(surface))
     | 2 -> // preedit_string
         let text, off = readNullableString payload 0
         let cursorBegin, off = readInt payload off
-        let cursorEnd, _off = readInt payload off
+        let cursorEnd, off = readInt payload off
         Some (ZwpTextInputV3Event.PreeditString(text, cursorBegin, cursorEnd))
     | 3 -> // commit_string
-        let text, _off = readNullableString payload 0
+        let text, off = readNullableString payload 0
         Some (ZwpTextInputV3Event.CommitString(text))
     | 4 -> // delete_surrounding_text
         let beforeLength, off = readUint payload 0
-        let afterLength, _off = readUint payload off
+        let afterLength, off = readUint payload off
         Some (ZwpTextInputV3Event.DeleteSurroundingText(beforeLength, afterLength))
     | 5 -> // done
-        let serial, _off = readUint payload 0
+        let serial, off = readUint payload 0
         Some (ZwpTextInputV3Event.Done(serial))
+    | _ -> None
+
+let decodeZwpInputMethodV2Event (payload: ReadOnlySpan<byte>) opcode : ZwpInputMethodV2Event option =
+    match opcode with
+    | 0 -> Some ZwpInputMethodV2Event.Activate
+    | 1 -> Some ZwpInputMethodV2Event.Deactivate
+    | 2 -> // surrounding_text
+        let text, off = readString payload 0
+        let cursor, off = readUint payload off
+        let anchor, off = readUint payload off
+        Some (ZwpInputMethodV2Event.SurroundingText(text, cursor, anchor))
+    | 3 -> // text_change_cause
+        let cause, off = readUint payload 0
+        Some (ZwpInputMethodV2Event.TextChangeCause(cause))
+    | 4 -> // content_type
+        let hint, off = readUint payload 0
+        let purpose, off = readUint payload off
+        Some (ZwpInputMethodV2Event.ContentType(hint, purpose))
+    | 5 -> Some ZwpInputMethodV2Event.Done
+    | 6 -> Some ZwpInputMethodV2Event.Unavailable
+    | _ -> None
+
+let decodeZwpInputPopupSurfaceV2Event (payload: ReadOnlySpan<byte>) opcode : ZwpInputPopupSurfaceV2Event option =
+    match opcode with
+    | 0 -> // text_input_rectangle
+        let x, off = readInt payload 0
+        let y, off = readInt payload off
+        let width, off = readInt payload off
+        let height, off = readInt payload off
+        Some (ZwpInputPopupSurfaceV2Event.TextInputRectangle(x, y, width, height))
+    | _ -> None
+
+let decodeZwpInputMethodKeyboardGrabV2Event (payload: ReadOnlySpan<byte>) opcode : ZwpInputMethodKeyboardGrabV2Event option =
+    match opcode with
+    | 0 -> // keymap
+        let format, off = readUint payload 0
+        let fd = -1 // fd from ancillary data
+        let size, off = readUint payload off
+        Some (ZwpInputMethodKeyboardGrabV2Event.Keymap(format, fd, size))
+    | 1 -> // key
+        let serial, off = readUint payload 0
+        let time, off = readUint payload off
+        let key, off = readUint payload off
+        let state, off = readUint payload off
+        Some (ZwpInputMethodKeyboardGrabV2Event.Key(serial, time, key, state))
+    | 2 -> // modifiers
+        let serial, off = readUint payload 0
+        let modsDepressed, off = readUint payload off
+        let modsLatched, off = readUint payload off
+        let modsLocked, off = readUint payload off
+        let group, off = readUint payload off
+        Some (ZwpInputMethodKeyboardGrabV2Event.Modifiers(serial, modsDepressed, modsLatched, modsLocked, group))
+    | 3 -> // repeat_info
+        let rate, off = readInt payload 0
+        let delay, off = readInt payload off
+        Some (ZwpInputMethodKeyboardGrabV2Event.RepeatInfo(rate, delay))
+    | _ -> None
+
+let decodeZwlrOutputManagerV1Event (payload: ReadOnlySpan<byte>) opcode : ZwlrOutputManagerV1Event option =
+    match opcode with
+    | 0 -> // head
+        let head, off = readNewId payload 0
+        Some (ZwlrOutputManagerV1Event.Head(head))
+    | 1 -> // done
+        let serial, off = readUint payload 0
+        Some (ZwlrOutputManagerV1Event.Done(serial))
+    | 2 -> Some ZwlrOutputManagerV1Event.Finished
+    | _ -> None
+
+let decodeZwlrOutputHeadV1Event (payload: ReadOnlySpan<byte>) opcode : ZwlrOutputHeadV1Event option =
+    match opcode with
+    | 0 -> // name
+        let name, off = readString payload 0
+        Some (ZwlrOutputHeadV1Event.Name(name))
+    | 1 -> // description
+        let description, off = readString payload 0
+        Some (ZwlrOutputHeadV1Event.Description(description))
+    | 2 -> // physical_size
+        let width, off = readInt payload 0
+        let height, off = readInt payload off
+        Some (ZwlrOutputHeadV1Event.PhysicalSize(width, height))
+    | 3 -> // mode
+        let mode, off = readNewId payload 0
+        Some (ZwlrOutputHeadV1Event.Mode(mode))
+    | 4 -> // enabled
+        let enabled, off = readInt payload 0
+        Some (ZwlrOutputHeadV1Event.Enabled(enabled))
+    | 5 -> // current_mode
+        let mode, off = readObject payload 0
+        Some (ZwlrOutputHeadV1Event.CurrentMode(mode))
+    | 6 -> // position
+        let x, off = readInt payload 0
+        let y, off = readInt payload off
+        Some (ZwlrOutputHeadV1Event.Position(x, y))
+    | 7 -> // transform
+        let transform, off = readInt payload 0
+        Some (ZwlrOutputHeadV1Event.Transform(transform))
+    | 8 -> // scale
+        let scale, off = readInt payload 0
+        Some (ZwlrOutputHeadV1Event.Scale(scale))
+    | 9 -> Some ZwlrOutputHeadV1Event.Finished
+    | 10 -> // make
+        let make, off = readString payload 0
+        Some (ZwlrOutputHeadV1Event.Make(make))
+    | 11 -> // model
+        let model, off = readString payload 0
+        Some (ZwlrOutputHeadV1Event.Model(model))
+    | 12 -> // serial_number
+        let serialNumber, off = readString payload 0
+        Some (ZwlrOutputHeadV1Event.SerialNumber(serialNumber))
+    | 13 -> // adaptive_sync
+        let state, off = readUint payload 0
+        Some (ZwlrOutputHeadV1Event.AdaptiveSync(state))
+    | _ -> None
+
+let decodeZwlrOutputModeV1Event (payload: ReadOnlySpan<byte>) opcode : ZwlrOutputModeV1Event option =
+    match opcode with
+    | 0 -> // size
+        let width, off = readInt payload 0
+        let height, off = readInt payload off
+        Some (ZwlrOutputModeV1Event.Size(width, height))
+    | 1 -> // refresh
+        let refresh, off = readInt payload 0
+        Some (ZwlrOutputModeV1Event.Refresh(refresh))
+    | 2 -> Some ZwlrOutputModeV1Event.Preferred
+    | 3 -> Some ZwlrOutputModeV1Event.Finished
+    | _ -> None
+
+let decodeZwlrOutputConfigurationV1Event (payload: ReadOnlySpan<byte>) opcode : ZwlrOutputConfigurationV1Event option =
+    match opcode with
+    | 0 -> Some ZwlrOutputConfigurationV1Event.Succeeded
+    | 1 -> Some ZwlrOutputConfigurationV1Event.Failed
+    | 2 -> Some ZwlrOutputConfigurationV1Event.Cancelled
+    | _ -> None
+
+let decodeZwlrDataControlDeviceV1Event (payload: ReadOnlySpan<byte>) opcode : ZwlrDataControlDeviceV1Event option =
+    match opcode with
+    | 0 -> // data_offer
+        let id, off = readNewId payload 0
+        Some (ZwlrDataControlDeviceV1Event.DataOffer(id))
+    | 1 -> // selection
+        let id, off = readNullableObject payload 0
+        Some (ZwlrDataControlDeviceV1Event.Selection(id))
+    | 2 -> Some ZwlrDataControlDeviceV1Event.Finished
+    | 3 -> // primary_selection
+        let id, off = readNullableObject payload 0
+        Some (ZwlrDataControlDeviceV1Event.PrimarySelection(id))
+    | _ -> None
+
+let decodeZwlrDataControlSourceV1Event (payload: ReadOnlySpan<byte>) opcode : ZwlrDataControlSourceV1Event option =
+    match opcode with
+    | 0 -> // send
+        let mimeType, off = readString payload 0
+        let fd = -1 // fd from ancillary data
+        Some (ZwlrDataControlSourceV1Event.Send(mimeType, fd))
+    | 1 -> Some ZwlrDataControlSourceV1Event.Cancelled
+    | _ -> None
+
+let decodeZwlrDataControlOfferV1Event (payload: ReadOnlySpan<byte>) opcode : ZwlrDataControlOfferV1Event option =
+    match opcode with
+    | 0 -> // offer
+        let mimeType, off = readString payload 0
+        Some (ZwlrDataControlOfferV1Event.Offer(mimeType))
+    | _ -> None
+
+let decodeExtIdleNotificationV1Event (payload: ReadOnlySpan<byte>) opcode : ExtIdleNotificationV1Event option =
+    match opcode with
+    | 0 -> Some ExtIdleNotificationV1Event.Idled
+    | 1 -> Some ExtIdleNotificationV1Event.Resumed
+    | _ -> None
+
+let decodeExtSessionLockV1Event (payload: ReadOnlySpan<byte>) opcode : ExtSessionLockV1Event option =
+    match opcode with
+    | 0 -> Some ExtSessionLockV1Event.Locked
+    | 1 -> Some ExtSessionLockV1Event.Finished
+    | _ -> None
+
+let decodeExtSessionLockSurfaceV1Event (payload: ReadOnlySpan<byte>) opcode : ExtSessionLockSurfaceV1Event option =
+    match opcode with
+    | 0 -> // configure
+        let serial, off = readUint payload 0
+        let width, off = readUint payload off
+        let height, off = readUint payload off
+        Some (ExtSessionLockSurfaceV1Event.Configure(serial, width, height))
+    | _ -> None
+
+let decodeZxdgToplevelDecorationV1Event (payload: ReadOnlySpan<byte>) opcode : ZxdgToplevelDecorationV1Event option =
+    match opcode with
+    | 0 -> // configure
+        let mode, off = readUint payload 0
+        Some (ZxdgToplevelDecorationV1Event.Configure(mode))
     | _ -> None
 

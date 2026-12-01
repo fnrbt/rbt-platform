@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Pack and publish Rbt.Platform from a standalone Forge checkout."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+
+
+def fail(message):
+    raise SystemExit(message)
+
+
+def publish_endpoint(source):
+    with urllib.request.urlopen(urllib.request.Request(source, headers={'Accept': 'application/json'}), timeout=30) as response:
+        index = json.load(response)
+    for resource in index.get('resources', []):
+        kinds = resource.get('@type', [])
+        if isinstance(kinds, str):
+            kinds = [kinds]
+        if any(str(kind).split('/', 1)[0] == 'PackagePublish' for kind in kinds):
+            endpoint = str(resource.get('@id') or '').strip()
+            if endpoint:
+                return urllib.parse.urljoin(source, endpoint)
+    fail(f'NuGet service index has no PackagePublish resource: {source}')
+
+
+def push(package, endpoint, key, source_sha):
+    boundary = '----ForgePackage' + uuid.uuid4().hex
+    prefix = (f'--{boundary}\r\n'
+              f'Content-Disposition: form-data; name="package"; filename="{package.name}"\r\n'
+              'Content-Type: application/octet-stream\r\n\r\n').encode()
+    body = prefix + package.read_bytes() + f'\r\n--{boundary}--\r\n'.encode()
+    request = urllib.request.Request(endpoint, data=body, method='PUT', headers={
+        'Content-Type': f'multipart/form-data; boundary={boundary}',
+        'X-NuGet-ApiKey': key,
+        'X-Forge-Source-Sha': source_sha,
+        'X-Forge-Version-Mode': 'explicit',
+    })
+    try:
+        with urllib.request.urlopen(request, timeout=300) as response:
+            if not 200 <= response.status < 300:
+                fail(f'publish returned HTTP {response.status}: {package.name}')
+    except urllib.error.HTTPError as error:
+        if error.code == 409:
+            print(f'{package.name} already published (409); no-op', flush=True)
+            return
+        detail = error.read(4096).decode('utf-8', errors='replace')
+        fail(f'publish failed with HTTP {error.code}: {package.name}\n{detail}')
+    except (OSError, urllib.error.URLError) as error:
+        fail(f'publish failed: {package.name}: {error}')
+    print(f'published {package.name}', flush=True)
+
+
+def main():
+    repo = Path(__file__).resolve().parent.parent
+    version = os.environ.get('FORGE_VERSION', '').strip()
+    source = os.environ.get('FORGE_PACKAGE_SOURCE', '').strip()
+    if not version or not source:
+        fail('FORGE_VERSION and FORGE_PACKAGE_SOURCE are required')
+    try:
+        key = json.loads(os.environ.get('FORGE_PACKAGE_API_KEYS') or '{}').get('Rbt.Platform')
+    except json.JSONDecodeError as error:
+        fail(f'FORGE_PACKAGE_API_KEYS is not valid JSON: {error}')
+    if not key:
+        fail('FORGE_PACKAGE_API_KEYS has no Rbt.Platform publisher token')
+    source_sha = os.environ.get('FORGE_SOURCE_SHA', '')
+    with tempfile.TemporaryDirectory(prefix='rbt-platform-publish-') as work:
+        workdir = Path(work)
+        config = Path('/workspace/NuGet.Config')
+        if not config.is_file():
+            restore_source = os.environ.get('NUGET_REDBAT_SOURCE') or source
+            insecure = ' allowInsecureConnections="true"' if restore_source.startswith('http://') else ''
+            config = workdir / 'NuGet.Config'
+            config.write_text('<?xml version="1.0" encoding="utf-8"?>\n'
+                              '<configuration><packageSources><clear />\n'
+                              f'<add key="forge" value="{restore_source}"{insecure} />\n'
+                              '<add key="nuget.org" value="https://api.nuget.org/v3/index.json" />\n'
+                              '</packageSources></configuration>\n', encoding='utf-8')
+        tmp = workdir / 'tmp'
+        tmp.mkdir()
+        environment = dict(os.environ, TMPDIR=str(tmp), TMP=str(tmp), TEMP=str(tmp))
+        output = workdir / 'packages'
+        command = ['dotnet', 'pack', 'Rbt.Platform.fsproj', '-c', 'Release',
+                   '--configfile', str(config), f'-p:Version={version}',
+                   f'-p:PackageVersion={version}', f'-p:RepositoryCommit={source_sha}',
+                   '-p:ContinuousIntegrationBuild=true', '-p:IncludeSymbols=false', '-o', str(output)]
+        print('+ ' + ' '.join(command), flush=True)
+        result = subprocess.run(command, cwd=repo, env=environment, capture_output=True, text=True)
+        print(result.stdout, end='')
+        if result.stderr:
+            print(result.stderr, end='', file=__import__('sys').stderr)
+        if result.returncode:
+            fail('dotnet pack failed:\n' + '\n'.join((result.stdout + result.stderr).splitlines()[-60:]))
+        packages = sorted(path for path in output.glob('*.nupkg') if '.symbols.' not in path.name)
+        if len(packages) != 1:
+            fail(f'expected one package, produced {[path.name for path in packages]}')
+        push(packages[0], publish_endpoint(source), key, source_sha)
+
+
+if __name__ == '__main__':
+    main()
